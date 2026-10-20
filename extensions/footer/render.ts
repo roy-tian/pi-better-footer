@@ -117,34 +117,71 @@ function joinLR(width: number, left: string, right: string, minGap = 1): string 
 }
 
 /**
+ * Cut plain text to `maxWidth` columns, ending in "…", without the ANSI resets
+ * `truncateToWidth` injects. Returns "" unless at least two characters fit.
+ */
+function clipWithEllipsis(text: string, maxWidth: number): string {
+	if (visibleWidth(text) <= maxWidth) return text;
+	let head = "";
+	let headWidth = 0;
+	let count = 0;
+	for (const { segment } of new Intl.Segmenter().segment(text)) {
+		const charWidth = visibleWidth(segment);
+		if (headWidth + charWidth > maxWidth - 1) break;
+		head += segment;
+		headWidth += charWidth;
+		count++;
+	}
+	return count >= 2 ? `${head}…` : "";
+}
+
+/** One rung of the narrow-width ladder: session statistics on the left, the model lead on the right. */
+type SessionStep = { left: string; lead: string };
+
+/**
  * Fit session usage on the left and model/quota information on the right.
- * Narrowing drops the token speed first, then quota windows, then session
- * detail: quota is the footer's main job, the speed only a reading.
+ * `steps` run from the most detailed rung to the barest; the first whose line
+ * fits wins, so each rung hides exactly one more item than the last. Only when
+ * the ladder runs out does anything else yield: the model name truncates
+ * (`clipLead`), then the token speed goes, then quota windows, then the
+ * statistics left of the context window. Each dropped item reruns the ladder.
  */
 function fitSessionLine(
 	width: number,
-	sessionVariants: string[],
+	steps: SessionStep[],
 	speed: string | undefined,
-	modelSegments: string[],
+	extras: string[],
 	sep: string,
+	clipLead: (maxWidth: number) => string,
 ): string {
 	const minGap = 2;
-	const minModelSegments = Math.min(2, modelSegments.length);
-	const fits = (left: string, right: string) => visibleWidth(left) + minGap + visibleWidth(right) <= width;
-	for (const session of sessionVariants) {
-		const allModel = modelSegments.join(sep);
-		const withSpeed = speed ? `${session}${sep}${speed}` : undefined;
-		if (withSpeed && fits(withSpeed, allModel)) return joinLR(width, withSpeed, allModel, minGap);
-		for (let n = modelSegments.length; n >= minModelSegments; n--) {
-			const right = modelSegments.slice(0, n).join(sep);
-			if (fits(session, right)) return joinLR(width, session, right, minGap);
+	const minExtras = Math.min(1, extras.length);
+	// Pair `left` with the first `n` extra segments, the lead shrunk to what is left of the line.
+	const place = (left: string, n: number, lead: (maxWidth: number) => string): string | undefined => {
+		const tail = n > 0 ? `${sep}${extras.slice(0, n).join(sep)}` : "";
+		const text = lead(width - visibleWidth(left) - minGap - visibleWidth(tail));
+		return text ? joinLR(width, left, `${text}${tail}`, minGap) : undefined;
+	};
+	// Run the whole ladder, then the clipped model name, for each layout: first
+	// with the speed and every extra, then without the speed and one extra fewer
+	// at a time. Columns freed by a dropped item go back to the ladder.
+	const layouts: { suffix: string; n: number }[] = speed ? [{ suffix: `${sep}${speed}`, n: extras.length }] : [];
+	for (let n = extras.length; n >= minExtras; n--) layouts.push({ suffix: "", n });
+	for (const { suffix, n } of layouts) {
+		for (const step of steps) {
+			const line = place(`${step.left}${suffix}`, n, (max) => (visibleWidth(step.lead) <= max ? step.lead : ""));
+			if (line) return line;
 		}
+		const line = place(`${steps.at(-1)?.left ?? ""}${suffix}`, n, clipLead);
+		if (line) return line;
 	}
 
-	// The context-window segment is always present, so the last variant is never empty.
-	const essential = modelSegments.slice(0, minModelSegments).join(sep);
-	const left = sessionVariants.at(-1) ?? "";
-	const right = truncateToWidth(essential, Math.max(0, Math.floor(width * 0.45)), "");
+	// The context-window segment is always present, so the barest rung is never empty.
+	const left = steps.at(-1)?.left ?? "";
+	const budget = Math.max(0, Math.floor(width * 0.45));
+	const first = extras[0];
+	const shortLead = first ? clipLead(budget - visibleWidth(sep) - visibleWidth(first)) : "";
+	const right = shortLead ? `${shortLead}${sep}${first}` : clipLead(budget);
 	const leftWidth = Math.max(0, width - visibleWidth(right) - minGap);
 	if (leftWidth === 0) return truncateToWidth(left, width, "");
 	return joinLR(width, truncateToWidth(left, leftWidth, ""), right, minGap);
@@ -200,26 +237,38 @@ export function renderFooter(H: FooterRenderHandle & { theme?: FooterTheme }, wi
 	const sep = ` ${dim("·")} `;
 
 	// -- Second line right: model and subscription information ---------------
-	const modelSegments: string[] = [];
-	// Provider and model share a compact "provider/model" segment, distinguished
+	// Provider and model share a compact "provider/model" lead, distinguished
 	// by color instead of the looser " · " separator used between other segments.
-	const providerModel = `${fg("accent", state.currentModelProvider ?? "no-provider")}/${dim(state.currentModelId ?? "no-model")}`;
-	if (state.currentModelReasoning) {
-		modelSegments.push(`${providerModel} ${fg("accent", state.thinkingLevel || "off")}`);
-	} else {
-		modelSegments.push(providerModel);
-	}
+	const providerText = state.currentModelProvider ?? "no-provider";
+	const modelText = state.currentModelId ?? "no-model";
+	const levelText = state.currentModelReasoning ? state.thinkingLevel || "off" : undefined;
+	const levelPart = levelText ? ` ${fg("accent", levelText)}` : "";
+	const modelLead = (showProvider: boolean, showLevel: boolean): string =>
+		`${showProvider ? `${fg("accent", providerText)}/` : ""}${dim(modelText)}${showLevel ? levelPart : ""}`;
+	/**
+	 * Last-resort compression once every item on the ladder is hidden: the bare
+	 * model name cut to `maxWidth` columns, at least two characters plus "…".
+	 * Returns "" when nothing readable fits.
+	 */
+	const clipLead = (maxWidth: number): string => {
+		const bare = modelLead(false, false);
+		if (visibleWidth(bare) <= maxWidth) return bare;
+		const clipped = clipWithEllipsis(modelText, maxWidth);
+		return clipped ? dim(clipped) : "";
+	};
+	// Segments after the lead: ChatGPT link, Copilot credits, quota windows.
+	const extras: string[] = [];
 
 	if (state.currentQuotaKey === CHATGPT_QUOTA_KEY) {
 		const limited = hasRecentChatGPTLimit(state.providerQuotas.get(CHATGPT_QUOTA_KEY)?.chatgptLimitAt);
 		const label = fg(limited ? "error" : "dim", limited ? "ChatGPT limit" : "ChatGPT");
 		// The direct-token flow exposes no numeric subscription balance. Link to
 		// the official usage page instead of borrowing another Codex CLI account.
-		modelSegments.push(`\x1b]8;;${CHATGPT_USAGE_URL}\x1b\\${label}\x1b]8;;\x1b\\`);
+		extras.push(`\x1b]8;;${CHATGPT_USAGE_URL}\x1b\\${label}\x1b]8;;\x1b\\`);
 	}
 
 	if (state.currentModelProvider === COPILOT_PROVIDER && state.copilotCredits) {
-		modelSegments.push(styleCopilotCredits(theme, state.copilotCredits));
+		extras.push(styleCopilotCredits(theme, state.copilotCredits));
 	}
 
 	const speedSegment =
@@ -241,7 +290,7 @@ export function renderFooter(H: FooterRenderHandle & { theme?: FooterTheme }, wi
 			// as such, colored like the 5h/7d countdown labels beside it.
 			label = styleResetLabel(theme, TOOL_QUOTA_ICON);
 		}
-		modelSegments.push(label ? `${label} ${pct}` : pct);
+		extras.push(label ? `${label} ${pct}` : pct);
 	}
 
 	// Extension statuses occupy the otherwise free right side of the project line.
@@ -295,20 +344,36 @@ export function renderFooter(H: FooterRenderHandle & { theme?: FooterTheme }, wi
 	// Always show the capacity, even with zero or temporarily unknown usage.
 	const windowPart = `${contextPart}/${dim(contextWindow > 0 ? formatTokens(contextWindow) : "?")}`;
 
-	const quantity = [inputPart, outputPart, cacheReadPart, cacheWritePart, hitPart].filter(Boolean).join(" ");
-	const compactQuantity = [inputPart, outputPart, cacheReadPart, cacheWritePart].filter(Boolean).join(" ");
-	// Separate cost and context from the space-delimited token counters; the
-	// speed is appended by fitSessionLine only while every quota window fits.
-	const sessionVariants = Array.from(
-		new Set([
-			[quantity, costPart, windowPart].filter(Boolean).join(sep),
-			[compactQuantity, costPart, windowPart].filter(Boolean).join(sep),
-			windowPart,
-		]),
+	// Narrow-width ladder. Each rung hides one more item than the one before, in
+	// this order: provider prefix, cache read/write counters (R/W), session cost,
+	// cache hit ratio (CH), input/output counters, thinking level. The token
+	// speed, quota windows, context window and model name outlast all six.
+	const hideOrder = ["provider", "cache", "cost", "hit", "io", "level"] as const;
+	const rungs = Array.from({ length: hideOrder.length + 1 }, (_, hidden): SessionStep => {
+		const gone = new Set<string>(hideOrder.slice(0, hidden));
+		const quantity = [
+			gone.has("io") ? undefined : inputPart,
+			gone.has("io") ? undefined : outputPart,
+			gone.has("cache") ? undefined : cacheReadPart,
+			gone.has("cache") ? undefined : cacheWritePart,
+			gone.has("hit") ? undefined : hitPart,
+		]
+			.filter(Boolean)
+			.join(" ");
+		return {
+			// Separate cost and context from the space-delimited token counters; the
+			// speed is appended by fitSessionLine.
+			left: [quantity, gone.has("cost") ? undefined : costPart, windowPart].filter(Boolean).join(sep),
+			lead: modelLead(!gone.has("provider"), !gone.has("level")),
+		};
+	});
+	// Rungs repeat when an item is absent (no cost, no reasoning level); try each layout once.
+	const steps = rungs.filter(
+		(rung, i) => i === 0 || rung.left !== rungs[i - 1]?.left || rung.lead !== rungs[i - 1]?.lead,
 	);
 
 	const project = renderProjectText(H, width, theme);
 	const projectLine = status ? joinLR(width, project, status, 2) : project;
-	const sessionLine = fitSessionLine(width, sessionVariants, speedSegment, modelSegments, sep);
+	const sessionLine = fitSessionLine(width, steps, speedSegment, extras, sep, clipLead);
 	return [truncateToWidth(projectLine, width, ""), truncateToWidth(sessionLine, width, "")];
 }

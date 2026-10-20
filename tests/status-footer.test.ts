@@ -486,7 +486,119 @@ test("Copilot credits share quota warning thresholds across themes", () => {
 	}
 });
 
-test("token speed is dropped before quota windows when the line runs short", () => {
+/** A Z.AI session with every optional segment present: counters, cache, cost, three quota windows. */
+function ladderFixture(tokenSpeed?: number) {
+	const state = createState();
+	const now = Date.now();
+	Object.assign(state, {
+		currentModelProvider: "zai-coding-cn",
+		currentModelId: "glm-5.3",
+		currentModelReasoning: true,
+		thinkingLevel: "max",
+		tokenSpeed,
+		rateWindows: [
+			{ scope: "zai:3", percent: 40, hasReset: true, resetSec: 2.5 * 3600, capturedAt: now },
+			{ scope: "zai:6", percent: 60, hasReset: true, resetSec: 6.5 * 86400, capturedAt: now },
+			{ scope: "zai:monthly", percent: 97, hasReset: false, resetSec: 0, capturedAt: now },
+		],
+	});
+	const entries = [
+		{
+			type: "message",
+			message: {
+				role: "assistant",
+				usage: { input: 1200, output: 200, cacheRead: 59000, cacheWrite: 22000, cost: { total: 0.07 } },
+			},
+		},
+	];
+	const holder = {
+		state,
+		ctx: {
+			sessionManager: { getCwd: () => "/test", getEntries: () => entries },
+			getContextUsage: () => ({ tokens: 50000, percent: 50, contextWindow: 100000 }),
+		} as unknown as ExtensionContext,
+	};
+	return { state, holder };
+}
+
+const LADDER_WINDOWS = ["2h 40%", "6d 60%", "\uEEFF 97%"];
+// Hidden in this order as the line narrows; each width is the columns that item (and its separator) frees.
+const LADDER = [
+	{ marker: "zai-coding-cn/", cols: "zai-coding-cn/".length },
+	{ marker: "R59k W22k", cols: "R59k W22k ".length },
+	{ marker: "$0.070", cols: "$0.070 \u00b7 ".length },
+	{ marker: "CH71.8%", cols: " CH71.8%".length },
+	{ marker: "\u21911.2k", cols: "\u21911.2k \u2193200 \u00b7 ".length },
+	{ marker: "max", cols: " max".length },
+];
+
+/** Asserts every rung of the ladder shows exactly its items at its narrowest width; returns the barest rung's width. */
+function assertLadder(holder: Parameters<typeof renderFooter>[0], fullWidth: number, speed?: string): number {
+	let fits = fullWidth;
+	for (let hidden = 0; hidden <= LADDER.length; hidden++) {
+		const line = renderFooter(holder, fits)[1];
+		for (const [i, { marker }] of LADDER.entries()) {
+			assert.equal(line.includes(marker), i >= hidden, `${marker} at ${fits} columns: ${line}`);
+		}
+		assert.ok(line.includes("glm-5.3"), line);
+		for (const w of LADDER_WINDOWS) assert.ok(line.includes(w), `${w}: ${line}`);
+		if (speed) assert.ok(line.includes(speed), line);
+		const next = LADDER[hidden];
+		if (!next) break;
+		// One column short, the next item goes and the one after it stays.
+		const short = renderFooter(holder, fits - 1)[1];
+		assert.ok(!short.includes(next.marker), `${next.marker} at ${fits - 1} columns: ${short}`);
+		const after = LADDER[hidden + 1];
+		if (after) assert.ok(short.includes(after.marker), `${after.marker} at ${fits - 1} columns: ${short}`);
+		fits -= next.cols;
+	}
+	return fits;
+}
+
+test("narrow lines hide provider, cache counters, cost, cache ratio, token counters, then thinking level", () => {
+	const { holder } = ladderFixture();
+	const wide = renderFooter(holder, 300)[1];
+	assert.ok(wide.includes("zai-coding-cn/glm-5.3 max"), wide);
+	for (const { marker } of LADDER) assert.ok(wide.includes(marker), marker);
+	const fullWidth = visibleWidth(wide.replace(/ {2,}/, "  "));
+
+	const bare = assertLadder(holder, fullWidth);
+	// With the ladder spent only "50k/100k" and "glm-5.3" remain besides the quota windows.
+	const spent = renderFooter(holder, bare)[1];
+	assert.ok(/^50k\/100k {2,}glm-5\.3 \u00b7 /.test(spent), spent);
+
+	// Only then does the model name truncate, keeping at least two characters and an ellipsis.
+	const clipped = renderFooter(holder, bare - 1)[1];
+	assert.ok(clipped.includes("glm-5\u2026") && !clipped.includes("glm-5.3"), clipped);
+	for (const w of LADDER_WINDOWS) assert.ok(clipped.includes(w), `${w}: ${clipped}`);
+	const floor = renderFooter(holder, bare - "glm-5.3".length + "gl\u2026".length)[1];
+	assert.ok(floor.includes("gl\u2026") && !floor.includes("glm"), floor);
+	for (const w of LADDER_WINDOWS) assert.ok(floor.includes(w), `${w}: ${floor}`);
+	// Below the floor a quota window yields, last one first, and the model name is whole again.
+	const dropped = renderFooter(holder, bare - "glm-5.3".length + "gl\u2026".length - 1)[1];
+	assert.ok(dropped.includes("glm-5.3") && !dropped.includes("97%"), dropped);
+	assert.ok(dropped.includes("2h 40%") && dropped.includes("6d 60%"), dropped);
+});
+
+test("token speed outlasts the whole ladder and goes only after the model name is truncated", () => {
+	const { holder } = ladderFixture(42);
+	const wide = renderFooter(holder, 300)[1];
+	assert.ok(wide.includes("42t/s"), wide);
+	const fullWidth = visibleWidth(wide.replace(/ {2,}/, "  "));
+	const bare = assertLadder(holder, fullWidth, "42t/s");
+
+	const clipped = renderFooter(holder, bare - 1)[1];
+	assert.ok(clipped.includes("42t/s") && clipped.includes("glm-5\u2026"), clipped);
+	const floorWidth = bare - "glm-5.3".length + "gl\u2026".length;
+	const floor = renderFooter(holder, floorWidth)[1];
+	assert.ok(floor.includes("42t/s") && floor.includes("gl\u2026"), floor);
+	// One column lower the speed yields; quota windows and the full model name come back.
+	const noSpeed = renderFooter(holder, floorWidth - 1)[1];
+	assert.ok(!noSpeed.includes("t/s") && noSpeed.includes("glm-5.3"), noSpeed);
+	for (const w of LADDER_WINDOWS) assert.ok(noSpeed.includes(w), `${w}: ${noSpeed}`);
+});
+
+test("a model name too short to truncate gives way to the speed only after the whole ladder", () => {
 	const state = createState();
 	const now = Date.now();
 	Object.assign(state, {
@@ -511,11 +623,16 @@ test("token speed is dropped before quota windows when the line runs short", () 
 	};
 	const full = renderFooter(holder, 200)[1].replace(/ {2,}/, "  ");
 	assert.ok(full.includes("42t/s") && full.includes("4d 60%"), full);
-	// One column short of the full line: the speed goes, both quota windows stay.
-	const short = renderFooter(holder, visibleWidth(full) - 1)[1];
-	assert.ok(!short.includes("t/s"), short);
+	let width = visibleWidth(full);
+	while (renderFooter(holder, width - 1)[1].includes("t/s")) width--;
+	// The narrowest line still showing the speed has already dropped every ladder item.
+	const last = renderFooter(holder, width)[1];
+	assert.ok(!last.includes("openai-codex") && !last.includes("R500") && !last.includes("CH"), last);
+	assert.ok(!last.includes("\u2191") && last.includes("gpt"), last);
+	// One column lower: no speed, but both quota windows and the model name stay.
+	const short = renderFooter(holder, width - 1)[1];
+	assert.ok(!short.includes("t/s") && short.includes("gpt"), short);
 	assert.ok(short.includes("4h 80%") && short.endsWith("4d 60%"), short);
-	assert.ok(short.includes("CH"), "session detail outlasts the speed too");
 });
 
 test("invalid Copilot credits never acquire an exhaustion color", () => {
