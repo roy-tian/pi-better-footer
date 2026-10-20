@@ -76,8 +76,8 @@ function formatTokens(count: number): string {
 	return `${Math.round(count / 1_000_000)}M`;
 }
 
-/** nf-fa-hammer (Nerd Fonts, U+EEFF): the Z.AI monthly tool-invocation quota. */
-const TOOL_QUOTA_ICON = "\uEEFF";
+/** Marks the Z.AI monthly tool-invocation quota. */
+const TOOL_QUOTA_LABEL = "T";
 
 /** Compact time-until-reset using only the largest unit: 6d / 1h / 30m. */
 function fmtReset(sec: number): string {
@@ -286,9 +286,9 @@ export function renderFooter(H: FooterRenderHandle & { theme?: FooterTheme }, wi
 			label = styleResetLabel(theme, fmtReset(Math.max(0, w.resetSec - (Date.now() - w.capturedAt) / 1000)));
 		} else if (w.scope === "zai:monthly") {
 			// The monthly Z.AI window meters tool invocations (search, web reader,
-			// zread), not model usage: a hammer icon (nf-fa-hammer, U+EEFF) marks it
-			// as such, colored like the 5h/7d countdown labels beside it.
-			label = styleResetLabel(theme, TOOL_QUOTA_ICON);
+			// zread), not model usage: a "T" label marks it as such, colored like
+			// the 5h/7d countdown labels beside it.
+			label = styleResetLabel(theme, TOOL_QUOTA_LABEL);
 		}
 		extras.push(label ? `${label} ${pct}` : pct);
 	}

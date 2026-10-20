@@ -907,7 +907,7 @@ test("session cost sits left of the context segment and hides when unpriced", as
 	assert.doesNotMatch(noCost, /\$/);
 });
 
-test("the Z.AI monthly tool quota is marked with a hammer in the label color", async () => {
+test("the Z.AI monthly tool quota is labeled T in the label color", async () => {
 	const module = await loadRender();
 	const at = Date.now();
 	const h = {
@@ -933,12 +933,12 @@ test("the Z.AI monthly tool quota is marked with a hammer in the label color", a
 	const [, line] = module.namespace.renderFooter(h, 500);
 	assert.match(line, /<dim:2h> <muted:40%>/);
 	assert.match(line, /<dim:6d> <muted:60%>/);
-	// nf-fa-hammer (U+EEFF) shares the countdown-label color on both themes.
-	assert.match(line, /<dim:\uEEFF> <muted:97%>/);
+	// The "T" label shares the countdown-label color on both themes.
+	assert.match(line, /<dim:T> <muted:97%>/);
 	h.theme = { name: "light", fg: (color, text) => `<${color}:${text}>`, bold: (text) => text };
 	const [, light] = module.namespace.renderFooter(h, 500);
 	assert.match(light, /<accent:2h> <muted:40%>/);
-	assert.match(light, /<accent:\uEEFF> <muted:97%>/);
+	assert.match(light, /<accent:T> <muted:97%>/);
 });
 
 test("system appearance overrides missing or stale COLORFGBG and follows live theme changes", async (t) => {

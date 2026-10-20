@@ -521,7 +521,7 @@ function ladderFixture(tokenSpeed?: number) {
 	return { state, holder };
 }
 
-const LADDER_WINDOWS = ["2h 40%", "6d 60%", "\uEEFF 97%"];
+const LADDER_WINDOWS = ["2h 40%", "6d 60%", "T 97%"];
 // Hidden in this order as the line narrows; each width is the columns that item (and its separator) frees.
 const LADDER = [
 	{ marker: "zai-coding-cn/", cols: "zai-coding-cn/".length },

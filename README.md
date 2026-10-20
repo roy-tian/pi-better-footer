@@ -55,7 +55,7 @@ Only the active provider's quota is shown. Missing, failed, or stale readings ne
 | --- | --- |
 | OpenAI Codex (legacy) | Codex app-server rate limits and response headers; requires the `codex` CLI. |
 | OpenAI — Sign in with ChatGPT (Pi 0.99+) | Explicit app-limit errors and a link to ChatGPT's usage page, rather than a numeric balance. |
-| Z.AI / GLM | Account quota API using Pi's configured key, with a 429-error fallback. A hammer marks monthly tool quota ([Nerd Font](https://www.nerdfonts.com/)). |
+| Z.AI / GLM | Account quota API using Pi's configured key, with a 429-error fallback. `T` marks the monthly tool quota. |
 | OpenCode Go | Usage API using `OPENCODE_GO_API_KEY`, Pi's key, or OpenCode CLI credentials; optional dashboard-cookie fallback. |
 | GitHub Copilot | Premium credits from Pi's authentication record. |
 | Other providers | Response-header rate limits, which may differ from subscription balances. |

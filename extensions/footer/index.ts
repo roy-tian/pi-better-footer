@@ -26,7 +26,7 @@
  *   OPENCODE_GO_WORKSPACE_ID + OPENCODE_GO_AUTH_COOKIE
  * - ZAI (zai / zai-coding-cn): account quota monitor endpoint — api.z.ai or
  *   the open.bigmodel.cn China mirror, per provider — with 429 error-body
- *   fallback; the monthly tool-invocation window is marked with a hammer icon
+ *   fallback; the monthly tool-invocation window is labeled "T"
  * - Other providers: auto-detected response headers (`x-ratelimit-*`, etc.)
  *
  * Token speed covers only the streamed part of each assistant reply: time to

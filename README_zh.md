@@ -55,7 +55,7 @@ pi --no-extensions --extension ./extensions/index.ts
 | --- | --- |
 | OpenAI Codex（旧路径） | Codex app-server 额度及响应头；需要 `codex` CLI。 |
 | OpenAI — 使用 ChatGPT 登录（Pi 0.99+） | 明确的应用限额错误及 ChatGPT 用量页链接，不显示数值余额。 |
-| Z.AI / GLM | 使用 Pi 配置的密钥查询账户额度，429 错误作为后备来源。锤子图标表示月度工具额度（需 [Nerd Font](https://www.nerdfonts.com/)）。 |
+| Z.AI / GLM | 使用 Pi 配置的密钥查询账户额度，429 错误作为后备来源。`T` 表示月度工具额度。 |
 | OpenCode Go | 使用 `OPENCODE_GO_API_KEY`、Pi 密钥或 OpenCode CLI 凭据访问用量 API；可选 dashboard cookie 后备配置。 |
 | GitHub Copilot | Pi 登录记录中的 premium credits。 |
 | 其他 provider | 响应头中的限流信息，可能与订阅额度不同。 |
