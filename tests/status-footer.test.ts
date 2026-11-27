@@ -700,7 +700,9 @@ test("two footer rows keep Git above left-aligned usage and right-aligned quotas
 		footerData: { getGitBranch: () => branch, getExtensionStatuses: () => new Map([["test", "ready"]]) },
 	};
 	const [project, usage] = renderFooter(holder, 100);
-	assert.ok(project.startsWith("/project  main · v0.1.2 · +12 -3"));
+	assert.ok(project.startsWith("/project ⎇ main · v0.1.2 · +12 -3"));
+	// BRANCH_GLYPH (U+2387) must stay one column, as its JSDoc in render.ts promises; pin it against a pi-tui upgrade.
+	assert.equal(visibleWidth("⎇"), 1);
 	assert.ok(project.endsWith("ready"));
 	const versionTheme = {
 		fg: (color: string, text: string) => `<${color}:${text}>`,
@@ -714,7 +716,7 @@ test("two footer rows keep Git above left-aligned usage and right-aligned quotas
 	assert.ok(!usage.includes("/project"));
 	state.gitDirty = false;
 	branch = "next";
-	assert.ok(renderFooter(holder, 100)[0].startsWith("/project  next · v0.1.2"));
+	assert.ok(renderFooter(holder, 100)[0].startsWith("/project ⎇ next · v0.1.2"));
 	state.projectVersion = undefined;
 	assert.ok(!renderFooter(holder, 100)[0].includes("v0.1.2"));
 

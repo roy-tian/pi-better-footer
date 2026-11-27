@@ -79,6 +79,12 @@ function formatTokens(count: number): string {
 /** Marks the Z.AI monthly tool-invocation quota. */
 const TOOL_QUOTA_LABEL = "T";
 
+/**
+ * U+2387 ⎇, the branch symbol lying flat between cwd and branch. Plain Unicode, so
+ * no Nerd Font is needed, and pi-tui counts it as one column like the "·" beside it.
+ */
+const BRANCH_GLYPH = "\u2387";
+
 /** Compact time-until-reset using only the largest unit: 6d / 1h / 30m. */
 function fmtReset(sec: number): string {
 	if (sec <= 0) return "0s";
@@ -209,7 +215,7 @@ function renderProjectText(H: FooterRenderHandle, width: number, theme: FooterTh
 	}
 
 	const branch = H.footerData?.getGitBranch() ?? null;
-	const projectRef = branch ? `${dim(cwd)} ${fg("accent", "")} ${fg("accent", branch)}` : dim(cwd);
+	const projectRef = branch ? `${dim(cwd)} ${fg("accent", BRANCH_GLYPH)} ${fg("accent", branch)}` : dim(cwd);
 	const gitChanges = H.state.gitDirty
 		? ` ${dim("·")} ${fg("success", `+${H.state.gitAdded}`)} ${fg("error", `-${H.state.gitRemoved}`)}`
 		: "";

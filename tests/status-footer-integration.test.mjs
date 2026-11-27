@@ -845,7 +845,7 @@ test("footer fits narrow terminal widths with project above usage and model", as
 		assert.equal(lines.length, 2);
 		for (const line of lines) assert.ok(line.length <= width, `${width}: ${line}`);
 		if (width === 120) {
-			assert.equal(lines[0], "/test  main");
+			assert.equal(lines[0], "/test ⎇ main");
 			assert.ok(lines[1].startsWith("↑1.2k ↓200 R500 CH29.4% · $0.123 · 50k/100k · 20t/s"));
 			assert.ok(lines[1].endsWith("openai-codex/test-model high · 80%"));
 		}

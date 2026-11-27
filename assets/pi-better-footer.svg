@@ -26,10 +26,10 @@
     <text x="1166" y="21.5" fill="#5faf87">+363</text>
     <text x="1216" y="21.5" fill="#d78787">-96</text>
     <g fill="none" stroke="#af87d7" stroke-width="2.6" stroke-linecap="butt" stroke-linejoin="round">
-      <path d="M968.5 6V15.5"/>
-      <path d="M968.5 27V19.5L973.5 15.5V11"/>
+      <path d="M966.5 22.5H975.5"/>
+      <path d="M968.5 22.5L971.5 13"/>
+      <path d="M971.5 13H975.5"/>
     </g>
-    <circle cx="973.5" cy="10.6" r="1.9" fill="#af87d7"/>
   </g>
 
   <g transform="translate(0 -30)">

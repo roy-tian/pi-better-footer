@@ -4,7 +4,7 @@
  * Two-line footer, entirely below the editor.
  *
  * First line left (extension statuses on the right):
- *   cwd  branch · version · +m -n (when dirty)
+ *   cwd ⎇ branch · version · +m -n (when dirty)
  * Second line left:
  *   ↑input/cache ↓output CH% · $cost · context/window · t/s
  * Second line right:
